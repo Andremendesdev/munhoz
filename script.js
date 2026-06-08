@@ -563,6 +563,151 @@ function initScrollSpy() {
 
 
 /* ─────────────────────────────────────────────────────────
+   11. HERO ENTRY ANIMATIONS
+───────────────────────────────────────────────────────── */
+
+/**
+ * Staggered entry animations for hero elements.
+ * Adds `is-visible` class with CSS transition-delay per element.
+ * Uses a tiny rAF delay so browser paints first (avoids FOUC).
+ */
+function initHeroAnimations() {
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const heroAnims = qsa('.hero-anim');
+  if (!heroAnims.length) return;
+
+  if (prefersReducedMotion) {
+    heroAnims.forEach(el => el.classList.add('is-visible'));
+    return;
+  }
+
+  // Tiny delay to ensure CSS is applied before transition starts
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      heroAnims.forEach(el => el.classList.add('is-visible'));
+    });
+  });
+}
+
+
+/* ─────────────────────────────────────────────────────────
+   12. HERO PARTICLES (Canvas)
+───────────────────────────────────────────────────────── */
+
+/**
+ * Subtle floating particle system drawn on canvas.
+ * Particles are tiny crimson dots that drift slowly upward.
+ * Pauses when the hero section leaves viewport for performance.
+ */
+function initHeroParticles() {
+  const canvas = qs('#heroParticles');
+  if (!canvas) return;
+
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReducedMotion) return;
+
+  const ctx = canvas.getContext('2d');
+  let animId = null;
+  let isRunning = false;
+
+  const PARTICLE_COUNT = 38;
+  const COLOR_RED   = 'rgba(178, 34, 34,';
+  const COLOR_GOLD  = 'rgba(190, 120, 60,';
+  let particles = [];
+
+  function resize() {
+    canvas.width  = canvas.offsetWidth;
+    canvas.height = canvas.offsetHeight;
+  }
+
+  function createParticle() {
+    const useGold = Math.random() < 0.2;
+    return {
+      x:    Math.random() * canvas.width,
+      y:    Math.random() * canvas.height,
+      r:    Math.random() * 1.8 + 0.4,
+      vx:   (Math.random() - 0.5) * 0.25,
+      vy:   -(Math.random() * 0.35 + 0.1),
+      alpha: Math.random() * 0.4 + 0.1,
+      color: useGold ? COLOR_GOLD : COLOR_RED,
+      life: 0,
+      maxLife: Math.random() * 300 + 200,
+    };
+  }
+
+  function initParticles() {
+    particles = Array.from({ length: PARTICLE_COUNT }, createParticle);
+    // Spread particles across full canvas height initially
+    particles.forEach(p => { p.y = Math.random() * canvas.height; });
+  }
+
+  function drawFrame() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    particles.forEach((p, i) => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life++;
+
+      // Fade in/out based on life
+      const progress = p.life / p.maxLife;
+      const fadeFactor = progress < 0.1
+        ? progress / 0.1
+        : progress > 0.8
+          ? 1 - (progress - 0.8) / 0.2
+          : 1;
+
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = `${p.color}${(p.alpha * fadeFactor).toFixed(2)})`;
+      ctx.fill();
+
+      // Recycle when off-screen or fully lived
+      if (p.life >= p.maxLife || p.y < -10 || p.x < -10 || p.x > canvas.width + 10) {
+        particles[i] = createParticle();
+        particles[i].y = canvas.height + 5; // start from bottom
+      }
+    });
+
+    animId = requestAnimationFrame(drawFrame);
+  }
+
+  function start() {
+    if (isRunning) return;
+    isRunning = true;
+    drawFrame();
+  }
+
+  function stop() {
+    isRunning = false;
+    if (animId) { cancelAnimationFrame(animId); animId = null; }
+  }
+
+  // Init
+  resize();
+  initParticles();
+  start();
+
+  // Resize observer to keep canvas in sync
+  const ro = new ResizeObserver(debounce(() => {
+    resize();
+    initParticles();
+  }, 200));
+  ro.observe(canvas);
+
+  // Pause when hero section is not visible (performance)
+  const heroSection = qs('#hero');
+  if (heroSection) {
+    const visObs = new IntersectionObserver(
+      ([entry]) => { entry.isIntersecting ? start() : stop(); },
+      { threshold: 0 }
+    );
+    visObs.observe(heroSection);
+  }
+}
+
+
+/* ─────────────────────────────────────────────────────────
    INIT — Entry point
 ───────────────────────────────────────────────────────── */
 
@@ -575,6 +720,8 @@ function init() {
   initMobileMenu();
   initSmoothScroll();
   initRevealAnimations();
+  initHeroAnimations();
+  initHeroParticles();
   initSlider();
   initContactForm();
   initBackToTop();
